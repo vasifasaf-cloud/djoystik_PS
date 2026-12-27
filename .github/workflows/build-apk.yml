@@ -1,0 +1,63 @@
+name: Build PES 2013 Joystick APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack project ZIP if present
+        run: |
+          ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            rm -rf _build
+            unzip -o "$ZIP_FILE" -d _build
+            if [ -f "_build/Pes2013HidController/settings.gradle.kts" ]; then
+              echo "PROJECT_DIR=_build/Pes2013HidController" >> "$GITHUB_ENV"
+            else
+              echo "PROJECT_DIR=_build" >> "$GITHUB_ENV"
+            fi
+          elif [ -f "settings.gradle.kts" ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          elif [ -f "Pes2013HidController/settings.gradle.kts" ]; then
+            echo "PROJECT_DIR=Pes2013HidController" >> "$GITHUB_ENV"
+          else
+            echo "ZIP or settings.gradle.kts not found"
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 35 platform
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PES-2013-Joystick-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
